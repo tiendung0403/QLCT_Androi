@@ -212,7 +212,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                               leading: CircleAvatar(
                                 backgroundColor: color.withValues(alpha: 0.2),
-                                child: Icon(Icons.category, color: color), 
+                                child: (cat != null && cat['icon'] != null && cat['icon'].toString().length <= 3 && cat['icon'] != 'default')
+                                    ? Text(cat['icon'], style: const TextStyle(fontSize: 20))
+                                    : Icon(Icons.category, color: color), 
                               ),
                               title: Text(cat?['name'] ?? 'Không rõ', style: const TextStyle(fontWeight: FontWeight.bold)),
                               subtitle: Column(

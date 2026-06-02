@@ -4,6 +4,7 @@ import '../../auth/controllers/auth_controller.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../categories/screens/category_manager_screen.dart';
 import '../../../core/theme/theme_provider.dart';
+import 'currency_converter_screen.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({Key? key}) : super(key: key);
@@ -28,8 +29,8 @@ class ProfileScreen extends ConsumerWidget {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: firstCtrl, decoration: const InputDecoration(labelText: 'Họ')),
-            TextField(controller: lastCtrl, decoration: const InputDecoration(labelText: 'Tên')),
+            TextField(controller: lastCtrl, decoration: const InputDecoration(labelText: 'Họ')),
+            TextField(controller: firstCtrl, decoration: const InputDecoration(labelText: 'Tên')),
           ],
         ),
         actions: [
@@ -53,45 +54,15 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  void _changePassword(BuildContext context, WidgetRef ref) {
-    final oldCtrl = TextEditingController();
-    final newCtrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Đổi Mật Khẩu'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: oldCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Mật khẩu cũ')),
-            TextField(controller: newCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Mật khẩu mới')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
-          ElevatedButton(
-            onPressed: () async {
-              final success = await ref.read(authProvider.notifier).updatePassword(oldCtrl.text, newCtrl.text);
-              if (ctx.mounted) {
-                Navigator.pop(ctx);
-                if (success) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đổi mật khẩu thành công!')));
-                } else {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lỗi: Mật khẩu cũ không đúng hoặc có sự cố xảy ra.')));
-                }
-              }
-            },
-            child: const Text('Đổi'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final userState = ref.watch(authProvider);
     final user = userState.user;
+
+    final String displayName = '${user?['lastName'] ?? ''} ${user?['firstName'] ?? ''}'.trim();
+    final String initialChar = (user?['firstName'] != null && user!['firstName'].isNotEmpty) 
+        ? user['firstName'].substring(0, 1).toUpperCase() 
+        : 'U';
 
     return Scaffold(
       appBar: AppBar(
@@ -119,13 +90,13 @@ class ProfileScreen extends ConsumerWidget {
                     radius: 50,
                     backgroundColor: Colors.white,
                     child: Text(
-                      (user?['firstName'] ?? 'U').substring(0, 1).toUpperCase(),
+                      initialChar,
                       style: const TextStyle(fontSize: 40, color: Color(0xFF6366F1), fontWeight: FontWeight.bold),
                     ),
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    '${user?['firstName'] ?? ''} ${user?['lastName'] ?? ''}',
+                    displayName.isNotEmpty ? displayName : 'Người Dùng',
                     style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
                   ),
                   const SizedBox(height: 4),
@@ -164,9 +135,14 @@ class ProfileScreen extends ConsumerWidget {
                     },
                   ),
                   _buildMenuOption(
-                    icon: Icons.security,
-                    title: 'Đổi mật khẩu',
-                    onTap: () => _changePassword(context, ref),
+                    icon: Icons.currency_exchange,
+                    title: 'Quy đổi ngoại tệ',
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const CurrencyConverterScreen()),
+                      );
+                    },
                   ),
                   const SizedBox(height: 24),
                   SizedBox(

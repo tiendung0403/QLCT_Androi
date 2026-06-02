@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import '../controllers/dashboard_controller.dart';
+import '../../transactions/controllers/transaction_controller.dart';
 import '../../auth/controllers/auth_controller.dart';
 import 'detailed_statistics_screen.dart';
 
@@ -36,10 +37,10 @@ class DashboardScreen extends ConsumerWidget {
     }
 
     final stats = dashboardState.statistics;
-    final totalIncome = stats?['totalIncome'] ?? 0;
-    final totalExpense = stats?['totalExpense'] ?? 0;
-    final balance = stats?['balance'] ?? 0;
-    final List categoryStats = stats?['categoryStats'] ?? [];
+    final currentMonth = stats?['currentMonth'] as Map<String, dynamic>?;
+    final totalIncome = currentMonth?['income'] ?? 0;
+    final totalExpense = currentMonth?['expense'] ?? 0;
+    final balance = stats?['totalBalance'] ?? 0;
 
     return SafeArea(
       child: RefreshIndicator(
@@ -67,12 +68,15 @@ class DashboardScreen extends ConsumerWidget {
                   CircleAvatar(
                     backgroundColor: const Color(0xFF6366F1).withOpacity(0.2),
                     child: Text(
-                      (userState.user?['firstName'] ?? 'U').substring(0, 1).toUpperCase(),
+                      (userState.user?['firstName'] ?? 'U').isNotEmpty 
+                          ? (userState.user?['firstName'] ?? 'U').substring(0, 1).toUpperCase()
+                          : 'U',
                       style: const TextStyle(color: Color(0xFF6366F1), fontWeight: FontWeight.bold),
                     ),
                   )
                 ],
               ),
+
               const SizedBox(height: 24),
 
               // Thẻ Tổng quan
@@ -125,45 +129,74 @@ class DashboardScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 32),
 
-              // Biểu đồ
-              const Text('Cơ cấu Chi Tiêu', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-              const SizedBox(height: 16),
-              if (totalExpense > 0 && categoryStats.isNotEmpty)
-                SizedBox(
-                  height: 200,
-                  child: PieChart(
-                    PieChartData(
-                      sectionsSpace: 2,
-                      centerSpaceRadius: 60,
-                      sections: categoryStats.map<PieChartSectionData>((cat) {
-                        final value = (cat['total'] ?? 0).toDouble();
-                        final colorStr = cat['color'] ?? '#6366F1';
-                        final color = Color(int.parse(colorStr.substring(1, 7), radix: 16) + 0xFF000000);
-                        
-                        return PieChartSectionData(
-                          color: color,
-                          value: value,
-                          title: '${((value / totalExpense) * 100).toStringAsFixed(1)}%',
-                          radius: 30,
-                          titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                )
-              else
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24.0),
-                    child: Text('Chưa có dữ liệu chi tiêu', style: TextStyle(color: Colors.grey)),
-                  ),
-                ),
+              // Đã bỏ phần biểu đồ cơ cấu chi tiêu theo yêu cầu
+
               
               const SizedBox(height: 32),
               const Text('Giao dịch gần đây', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
               const SizedBox(height: 16),
-              // Dummy list for now
-              const Center(child: Text('Đang cập nhật danh sách...', style: TextStyle(color: Colors.grey))),
+              // Danh sách giao dịch gần đây
+              ref.watch(transactionListProvider).when(
+                data: (transactions) {
+                  if (transactions.isEmpty) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24.0),
+                        child: Text('Chưa có giao dịch nào', style: TextStyle(color: Colors.grey)),
+                      ),
+                    );
+                  }
+                  
+                  // Lấy tối đa 5 giao dịch gần nhất
+                  final recentTransactions = transactions.take(5).toList();
+                  
+                  return ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: recentTransactions.length,
+                    itemBuilder: (context, index) {
+                      final item = recentTransactions[index];
+                      final cat = item['category'];
+                      final isExpense = item['type'] == 'expense';
+                      final colorStr = cat?['color'] ?? '#6366F1';
+                      final color = Color(int.parse(colorStr.substring(1, 7), radix: 16) + 0xFF000000);
+                      
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(color: Colors.grey.shade200),
+                        ),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          leading: CircleAvatar(
+                            backgroundColor: color.withValues(alpha: 0.2),
+                            child: (cat != null && cat['icon'] != null && cat['icon'].toString().length <= 3 && cat['icon'] != 'default')
+                                ? Text(cat['icon'], style: const TextStyle(fontSize: 20))
+                                : Icon(Icons.category, color: color), 
+                          ),
+                          title: Text(cat?['name'] ?? 'Không rõ', style: const TextStyle(fontWeight: FontWeight.bold)),
+                          subtitle: Text(
+                            DateFormat('dd/MM/yyyy HH:mm').format(DateTime.parse(item['date'])),
+                            style: const TextStyle(fontSize: 12, color: Colors.grey),
+                          ),
+                          trailing: Text(
+                            '${isExpense ? "-" : "+"}${formatCurrency.format(item['amount'])}',
+                            style: TextStyle(
+                              color: isExpense ? Colors.redAccent : Colors.green,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (err, stack) => Center(child: Text('Lỗi: $err', style: const TextStyle(color: Colors.red))),
+              ),
             ],
           ),
         ),

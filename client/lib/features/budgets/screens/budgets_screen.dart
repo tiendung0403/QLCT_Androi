@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../controllers/budget_controller.dart';
-import '../../dashboard/controllers/dashboard_controller.dart';
+import '../controllers/budget_controller.dart';
+import 'add_budget_screen.dart';
 
 class BudgetsScreen extends ConsumerWidget {
   const BudgetsScreen({Key? key}) : super(key: key);
@@ -10,18 +11,8 @@ class BudgetsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final budgetsAsync = ref.watch(budgetListProvider);
-    final dashboardState = ref.watch(dashboardProvider);
     
     final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
-
-    // Lấy thông tin đã chi tiêu từ dashboardState
-    final List categoryStats = dashboardState.statistics?['categoryStats'] ?? [];
-    Map<String, double> spentByCategory = {};
-    for (var catStat in categoryStats) {
-      if (catStat['_id'] != null) {
-        spentByCategory[catStat['_id']] = (catStat['total'] ?? 0).toDouble();
-      }
-    }
 
     return Scaffold(
       appBar: AppBar(
@@ -40,11 +31,11 @@ class BudgetsScreen extends ConsumerWidget {
             itemCount: budgets.length,
             itemBuilder: (context, index) {
               final budget = budgets[index];
-              final cat = budget['categoryId'];
+              final cat = budget['category'];
               if (cat == null) return const SizedBox.shrink();
 
               final limitAmount = (budget['limitAmount'] ?? 0).toDouble();
-              final spentAmount = spentByCategory[cat['_id']] ?? 0.0;
+              final spentAmount = (budget['spentAmount'] ?? 0).toDouble();
               final percent = limitAmount > 0 ? (spentAmount / limitAmount).clamp(0.0, 1.0) : 0.0;
 
               final colorStr = cat['color'] ?? '#6366F1';
@@ -71,7 +62,9 @@ class BudgetsScreen extends ConsumerWidget {
                               CircleAvatar(
                                 backgroundColor: catColor.withValues(alpha: 0.2),
                                 radius: 16,
-                                child: Icon(Icons.category, color: catColor, size: 16),
+                                child: (cat['icon'] != null && cat['icon'].toString().length <= 3 && cat['icon'] != 'default')
+                                    ? Text(cat['icon'], style: const TextStyle(fontSize: 16))
+                                    : Icon(Icons.category, color: catColor, size: 16),
                               ),
                               const SizedBox(width: 8),
                               Text(cat['name'] ?? 'Danh mục', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
@@ -137,8 +130,10 @@ class BudgetsScreen extends ConsumerWidget {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
-          // TODO: Mở popup thêm ngân sách
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Chức năng Thêm đang phát triển')));
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const AddBudgetScreen()),
+          );
         },
         label: const Text('Thêm Ngân Sách', style: TextStyle(color: Colors.white)),
         icon: const Icon(Icons.add, color: Colors.white),

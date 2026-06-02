@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../dashboard/controllers/dashboard_controller.dart';
+import '../../budgets/controllers/budget_controller.dart';
 
 class TransactionController extends StateNotifier<bool> {
   final Ref ref;
@@ -40,6 +41,7 @@ class TransactionController extends StateNotifier<bool> {
       state = false;
       ref.read(dashboardProvider.notifier).fetchStatistics();
       ref.read(transactionListProvider.notifier).fetchTransactions();
+      ref.read(budgetListProvider.notifier).fetchBudgets();
       return true;
     } catch (e) {
       state = false;
@@ -70,6 +72,7 @@ class TransactionController extends StateNotifier<bool> {
       state = false;
       ref.read(dashboardProvider.notifier).fetchStatistics();
       ref.read(transactionListProvider.notifier).fetchTransactions();
+      ref.read(budgetListProvider.notifier).fetchBudgets();
       return true;
     } catch (e) {
       state = false;
@@ -163,6 +166,7 @@ class TransactionListController extends StateNotifier<AsyncValue<List<dynamic>>>
       await _firestore.collection('transactions').doc(id).delete();
       fetchTransactions();
       ref.read(dashboardProvider.notifier).fetchStatistics();
+      ref.read(budgetListProvider.notifier).fetchBudgets();
       return true;
     } catch (e) {
       return false;

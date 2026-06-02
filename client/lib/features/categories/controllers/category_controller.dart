@@ -62,13 +62,38 @@ class CategoryListController extends StateNotifier<AsyncValue<List<dynamic>>> {
     }
   }
 
-  Future<bool> deleteCategory(String id) async {
+  Future<String?> deleteCategory(String id) async {
     try {
+      final uid = _auth.currentUser?.uid;
+      if (uid == null) return "Chưa đăng nhập";
+
+      // Kiểm tra giao dịch
+      final txSnapshot = await _firestore.collection('transactions')
+          .where('userId', isEqualTo: uid)
+          .where('categoryId', isEqualTo: id)
+          .limit(1)
+          .get();
+          
+      if (txSnapshot.docs.isNotEmpty) {
+        return "Không thể xóa vì danh mục này đang chứa giao dịch.";
+      }
+
+      // Kiểm tra ngân sách
+      final budgetSnapshot = await _firestore.collection('budgets')
+          .where('userId', isEqualTo: uid)
+          .where('categoryId', isEqualTo: id)
+          .limit(1)
+          .get();
+          
+      if (budgetSnapshot.docs.isNotEmpty) {
+        return "Không thể xóa vì đang có ngân sách liên kết với danh mục này.";
+      }
+
       await _firestore.collection('categories').doc(id).delete();
       fetchCategories();
-      return true;
+      return null; // Thành công
     } catch (e) {
-      return false;
+      return "Lỗi: $e";
     }
   }
 }

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../controllers/category_controller.dart';
-import '../controllers/category_controller.dart';
 
 class CategoryManagerScreen extends ConsumerWidget {
   const CategoryManagerScreen({Key? key}) : super(key: key);
@@ -59,25 +58,28 @@ class CategoryManagerScreen extends ConsumerWidget {
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: color.withValues(alpha: 0.2),
-          child: Icon(Icons.category, color: color),
+          child: (cat['icon'] != null && cat['icon'].toString().length <= 3 && cat['icon'] != 'default')
+              ? Text(cat['icon'], style: const TextStyle(fontSize: 20))
+              : Icon(Icons.category, color: color),
         ),
         title: Text(cat['name'], style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(isExpense ? 'Chi tiêu' : 'Thu nhập', style: TextStyle(color: isExpense ? Colors.red : Colors.green)),
-        trailing: isCustom
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.edit, color: Colors.blue),
-                    onPressed: () => _showAddEditDialog(context, ref, cat),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete, color: Colors.red),
-                    onPressed: () => _confirmDelete(context, ref, cat),
-                  ),
-                ],
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.edit, color: Colors.blue),
+              onPressed: () => _showAddEditDialog(context, ref, cat),
+            ),
+            if (isCustom)
+              IconButton(
+                icon: const Icon(Icons.delete, color: Colors.red),
+                onPressed: () => _confirmDelete(context, ref, cat),
               )
-            : const Icon(Icons.lock_outline, color: Colors.grey),
+            else
+              const Icon(Icons.lock_outline, color: Colors.grey),
+          ],
+        ),
       ),
     );
   }
@@ -85,6 +87,7 @@ class CategoryManagerScreen extends ConsumerWidget {
   void _showAddEditDialog(BuildContext context, WidgetRef ref, dynamic cat) {
     final isEdit = cat != null;
     final nameCtrl = TextEditingController(text: isEdit ? cat['name'] : '');
+    final iconCtrl = TextEditingController(text: isEdit ? ((cat['icon'] == null || cat['icon'].toString().length > 3) ? '🌟' : cat['icon']) : '🌟');
     bool isExpense = isEdit ? cat['type'] == 'expense' : true;
     
     showDialog(
@@ -99,6 +102,13 @@ class CategoryManagerScreen extends ConsumerWidget {
                 TextField(
                   controller: nameCtrl,
                   decoration: const InputDecoration(labelText: 'Tên danh mục'),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: iconCtrl,
+                  maxLength: 2,
+                  decoration: const InputDecoration(labelText: 'Biểu tượng (Icon / Emoji từ bàn phím)'),
+                  style: const TextStyle(fontSize: 24),
                 ),
                 const SizedBox(height: 16),
                 if (!isEdit)
@@ -132,11 +142,11 @@ class CategoryManagerScreen extends ConsumerWidget {
                   bool success = false;
                   if (isEdit) {
                     success = await ref.read(categoriesManagerProvider.notifier).updateCategory(
-                      cat['_id'], nameCtrl.text, cat['icon'] ?? 'default', cat['color'] ?? '#6366F1'
+                      cat['_id'], nameCtrl.text, iconCtrl.text, cat['color'] ?? '#6366F1'
                     );
                   } else {
                     success = await ref.read(categoriesManagerProvider.notifier).addCategory(
-                      nameCtrl.text, isExpense ? 'expense' : 'income', 'default', '#6366F1'
+                      nameCtrl.text, isExpense ? 'expense' : 'income', iconCtrl.text, '#6366F1'
                     );
                   }
                   if (success) {
@@ -165,7 +175,16 @@ class CategoryManagerScreen extends ConsumerWidget {
       ),
     );
     if (confirm == true) {
-      await ref.read(categoriesManagerProvider.notifier).deleteCategory(cat['_id']);
+      final errorMsg = await ref.read(categoriesManagerProvider.notifier).deleteCategory(cat['_id']);
+      if (errorMsg != null && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(errorMsg), backgroundColor: Colors.red),
+        );
+      } else if (errorMsg == null && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Xóa danh mục thành công'), backgroundColor: Colors.green),
+        );
+      }
     }
   }
 }

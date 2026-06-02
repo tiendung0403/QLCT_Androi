@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../controllers/transaction_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../profile/controllers/currency_controller.dart';
+import 'package:intl/intl.dart';
 
 class AddTransactionScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic>? transaction;
@@ -17,6 +20,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   bool _isExpense = true;
   String _selectedCurrency = 'VND';
   String? _selectedCategoryId;
+  DateTime _selectedDate = DateTime.now();
 
   final List<String> _currencies = ['VND', 'USD', 'EUR', 'JPY', 'KRW'];
 
@@ -31,6 +35,19 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       _isExpense = t['type'] == 'expense';
       _selectedCurrency = t['currency'] ?? 'VND';
       _selectedCategoryId = t['category'] != null ? t['category']['_id'] : null;
+      if (t['date'] != null) {
+        _selectedDate = DateTime.parse(t['date']);
+      }
+    } else {
+      _loadDefaultCurrency();
+    }
+  }
+
+  void _loadDefaultCurrency() async {
+    final prefs = await SharedPreferences.getInstance();
+    final def = prefs.getString('defaultCurrency');
+    if (def != null && _currencies.contains(def)) {
+      if (mounted) setState(() => _selectedCurrency = def);
     }
   }
 
@@ -43,26 +60,46 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     }
 
     final amount = double.tryParse(_amountController.text) ?? 0;
+    double finalAmount = amount;
+    
+    // Nếu chọn ngoại tệ, tự động quy đổi ra VND trước khi lưu
+    if (_selectedCurrency != 'VND') {
+      try {
+        final rates = await ref.read(currencyProvider.notifier).fetchRatesForConversion(_selectedCurrency);
+        if (rates != null && rates.containsKey('VND')) {
+          final rate = rates['VND'] is int ? (rates['VND'] as int).toDouble() : rates['VND'] as double;
+          finalAmount = amount * rate;
+        } else {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lỗi tải tỷ giá, không thể quy đổi')));
+          return;
+        }
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi mạng khi tải tỷ giá: $e')));
+        return;
+      }
+    }
     
     bool success;
     if (widget.transaction == null) {
       success = await ref.read(transactionProvider.notifier).addTransaction(
         categoryId: _selectedCategoryId!,
-        amount: amount,
-        currency: _selectedCurrency,
+        amount: finalAmount,
+        currency: 'VND', // Luôn lưu VND vào DB
         type: _isExpense ? 'expense' : 'income',
         note: _noteController.text,
-        date: DateTime.now(),
+        date: _selectedDate,
       );
     } else {
       success = await ref.read(transactionProvider.notifier).updateTransaction(
         id: widget.transaction!['_id'],
         categoryId: _selectedCategoryId!,
-        amount: amount,
-        currency: _selectedCurrency,
+        amount: finalAmount,
+        currency: 'VND',
         type: _isExpense ? 'expense' : 'income',
         note: _noteController.text,
-        date: DateTime.parse(widget.transaction!['date']),
+        date: _selectedDate,
       );
     }
 
@@ -193,10 +230,12 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                               border: isSelected ? Border.all(color: Colors.white, width: 3) : null,
                               boxShadow: isSelected ? [BoxShadow(color: color.withOpacity(0.4), blurRadius: 8)] : [],
                             ),
-                            child: Icon(
-                              Icons.category,
-                              color: isSelected ? Colors.white : color,
-                            ),
+                            child: (cat['icon'] != null && cat['icon'].toString().length <= 3 && cat['icon'] != 'default')
+                                ? Text(cat['icon'], style: TextStyle(fontSize: 24, color: isSelected ? Colors.white : color))
+                                : Icon(
+                                    Icons.category,
+                                    color: isSelected ? Colors.white : color,
+                                  ),
                           ),
                           const SizedBox(height: 8),
                           Text(cat['name'], style: TextStyle(fontSize: 12, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -220,6 +259,31 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                 prefixIcon: const Icon(Icons.note_alt_outlined),
               ),
               maxLines: 2,
+            ),
+            const SizedBox(height: 16),
+            
+            // Ngày giao dịch
+            TextField(
+              readOnly: true,
+              controller: TextEditingController(text: DateFormat('dd/MM/yyyy').format(_selectedDate)),
+              decoration: InputDecoration(
+                labelText: 'Ngày giao dịch',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                prefixIcon: const Icon(Icons.calendar_today),
+              ),
+              onTap: () async {
+                final date = await showDatePicker(
+                  context: context,
+                  initialDate: _selectedDate,
+                  firstDate: DateTime(2000),
+                  lastDate: DateTime(2100),
+                );
+                if (date != null) {
+                  setState(() {
+                    _selectedDate = DateTime(date.year, date.month, date.day, _selectedDate.hour, _selectedDate.minute, _selectedDate.second);
+                  });
+                }
+              },
             ),
             const SizedBox(height: 32),
             

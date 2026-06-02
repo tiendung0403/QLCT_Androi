@@ -7,6 +7,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'features/auth/controllers/auth_controller.dart';
 import 'features/dashboard/screens/main_screen.dart';
+import 'features/auth/screens/login_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -57,35 +58,11 @@ class MyApp extends ConsumerWidget {
   }
 }
 
-class AuthWrapper extends ConsumerStatefulWidget {
+class AuthWrapper extends ConsumerWidget {
   const AuthWrapper({super.key});
 
   @override
-  ConsumerState<AuthWrapper> createState() => _AuthWrapperState();
-}
-
-class _AuthWrapperState extends ConsumerState<AuthWrapper> {
-  @override
-  void initState() {
-    super.initState();
-    _checkAuth();
-  }
-
-  void _checkAuth() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
-      // Tự động đăng nhập ẩn danh khi lần đầu mở app
-      try {
-        final cred = await FirebaseAuth.instance.signInAnonymously();
-        await ref.read(authProvider.notifier).seedDefaultCategoriesForUid(cred.user!.uid);
-      } catch (e) {
-        debugPrint("Lỗi đăng nhập ẩn danh: $e");
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authProvider);
 
     if (authState.isLoading) {
@@ -94,7 +71,11 @@ class _AuthWrapperState extends ConsumerState<AuthWrapper> {
       );
     }
 
-    // Luôn luôn vào MainScreen. Việc hiển thị Đăng nhập sẽ nằm trong ProfileScreen.
-    return const MainScreen();
+    if (authState.isAuthenticated) {
+      return const MainScreen();
+    } else {
+      return const LoginScreen();
+    }
   }
 }
+
