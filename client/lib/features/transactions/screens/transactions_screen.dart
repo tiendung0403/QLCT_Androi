@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../controllers/transaction_controller.dart';
 import 'add_transaction_screen.dart';
+import '../../../core/providers/app_currency_provider.dart';
+import '../../../core/utils/currency_formatter.dart';
 
 class TransactionsScreen extends ConsumerStatefulWidget {
   const TransactionsScreen({super.key});
@@ -32,7 +34,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   @override
   Widget build(BuildContext context) {
     final transactionsAsync = ref.watch(transactionListProvider);
-    final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
+    final appCurrency = ref.watch(appCurrencyProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -70,8 +72,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<int?>(
+                        isExpanded: true,
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                         ),
                         hint: const Text('Tháng'),
@@ -90,8 +93,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: DropdownButtonFormField<int?>(
+                        isExpanded: true,
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                         ),
                         hint: const Text('Năm'),
@@ -110,8 +114,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: DropdownButtonFormField<String?>(
+                        isExpanded: true,
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                         ),
                         hint: const Text('Loại'),
@@ -233,7 +238,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
                                   Text(
-                                    '${isExpense ? "-" : "+"}${formatCurrency.format(item['amount'])}',
+                                    '${isExpense ? "-" : "+"}${CurrencyFormatter.format((item['amount'] as num).toDouble(), appCurrency)}',
                                     style: TextStyle(
                                       color: isExpense ? Colors.redAccent : Colors.green,
                                       fontWeight: FontWeight.bold,

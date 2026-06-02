@@ -31,19 +31,23 @@ class _MainScreenState extends State<MainScreen> {
         index: _currentIndex,
         children: _screens,
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.push(context, MaterialPageRoute(builder: (_) => const AddTransactionScreen()));
-        },
-        backgroundColor: const Color(0xFF6366F1),
-        elevation: 4,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.add, color: Colors.white, size: 32),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      floatingActionButton: (_currentIndex == 0 || _currentIndex == 1)
+          ? SizedBox(
+              width: 44,
+              height: 44,
+              child: FloatingActionButton(
+                onPressed: () {
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const AddTransactionScreen()));
+                },
+                backgroundColor: const Color(0xFF6366F1),
+                elevation: 4,
+                shape: const CircleBorder(),
+                child: const Icon(Icons.add, color: Colors.white, size: 24),
+              ),
+            )
+          : null,
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       bottomNavigationBar: BottomAppBar(
-        shape: const CircularNotchedRectangle(),
-        notchMargin: 8.0,
         clipBehavior: Clip.antiAlias,
         padding: EdgeInsets.zero,
         height: 80, // Fixed height to prevent overflow in M3

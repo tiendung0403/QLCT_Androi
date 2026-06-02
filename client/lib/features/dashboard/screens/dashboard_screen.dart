@@ -6,6 +6,8 @@ import '../controllers/dashboard_controller.dart';
 import '../../transactions/controllers/transaction_controller.dart';
 import '../../auth/controllers/auth_controller.dart';
 import 'detailed_statistics_screen.dart';
+import '../../../core/providers/app_currency_provider.dart';
+import '../../../core/utils/currency_formatter.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({Key? key}) : super(key: key);
@@ -14,8 +16,7 @@ class DashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final dashboardState = ref.watch(dashboardProvider);
     final userState = ref.watch(authProvider);
-
-    final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
+    final appCurrency = ref.watch(appCurrencyProvider);
 
     if (dashboardState.isLoading) {
       return const Center(child: CircularProgressIndicator());
@@ -100,15 +101,15 @@ class DashboardScreen extends ConsumerWidget {
                     const Text('Tổng Số Dư', style: TextStyle(color: Colors.white70, fontSize: 16)),
                     const SizedBox(height: 8),
                     Text(
-                      formatCurrency.format(balance),
+                      CurrencyFormatter.format(balance.toDouble(), appCurrency),
                       style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 24),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        _buildInOut(Icons.arrow_downward, 'Thu nhập', totalIncome, Colors.greenAccent),
-                        _buildInOut(Icons.arrow_upward, 'Chi tiêu', totalExpense, Colors.redAccent),
+                        _buildInOut(Icons.arrow_downward, 'Thu nhập', totalIncome, Colors.greenAccent, appCurrency),
+                        _buildInOut(Icons.arrow_upward, 'Chi tiêu', totalExpense, Colors.redAccent, appCurrency),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -182,7 +183,7 @@ class DashboardScreen extends ConsumerWidget {
                             style: const TextStyle(fontSize: 12, color: Colors.grey),
                           ),
                           trailing: Text(
-                            '${isExpense ? "-" : "+"}${formatCurrency.format(item['amount'])}',
+                            '${isExpense ? "-" : "+"}${CurrencyFormatter.format((item['amount'] as num).toDouble(), appCurrency)}',
                             style: TextStyle(
                               color: isExpense ? Colors.redAccent : Colors.green,
                               fontWeight: FontWeight.bold,
@@ -204,8 +205,7 @@ class DashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildInOut(IconData icon, String label, num amount, Color color) {
-    final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
+  Widget _buildInOut(IconData icon, String label, num amount, Color color, AppCurrencyState appCurrency) {
     return Row(
       children: [
         Container(
@@ -218,7 +218,7 @@ class DashboardScreen extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-            Text(formatCurrency.format(amount), style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+            Text(CurrencyFormatter.format(amount.toDouble(), appCurrency), style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         )
       ],

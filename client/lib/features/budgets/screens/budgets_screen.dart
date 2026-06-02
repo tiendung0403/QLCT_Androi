@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../controllers/budget_controller.dart';
-import '../controllers/budget_controller.dart';
 import 'add_budget_screen.dart';
+import '../../../core/providers/app_currency_provider.dart';
+import '../../../core/utils/currency_formatter.dart';
 
 class BudgetsScreen extends ConsumerWidget {
   const BudgetsScreen({Key? key}) : super(key: key);
@@ -11,8 +12,7 @@ class BudgetsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final budgetsAsync = ref.watch(budgetListProvider);
-    
-    final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
+    final appCurrency = ref.watch(appCurrencyProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -114,8 +114,8 @@ class BudgetsScreen extends ConsumerWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('Đã tiêu: ${formatCurrency.format(spentAmount)}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                          Text('Giới hạn: ${formatCurrency.format(limitAmount)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                          Text('Đã tiêu: ${CurrencyFormatter.format(spentAmount, appCurrency)}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                          Text('Giới hạn: ${CurrencyFormatter.format(limitAmount, appCurrency)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                         ],
                       )
                     ],

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../controllers/currency_controller.dart';
+import '../../../core/providers/app_currency_provider.dart';
 
 class CurrencyConverterScreen extends ConsumerStatefulWidget {
   const CurrencyConverterScreen({super.key});
@@ -55,10 +56,10 @@ class _CurrencyConverterScreenState extends ConsumerState<CurrencyConverterScree
       appBar: AppBar(
         title: const Text('Quy đổi Tiền tệ'),
       ),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Amount Input
             TextField(
@@ -74,60 +75,64 @@ class _CurrencyConverterScreenState extends ConsumerState<CurrencyConverterScree
             ),
             const SizedBox(height: 24),
             
-            // Currency Selectors
-            Row(
-              children: [
-                Expanded(
-                  child: _buildCurrencyDropdown('Từ', _fromCurrency, (val) {
-                    setState(() => _fromCurrency = val!);
-                  }),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: IconButton(
-                    icon: const Icon(Icons.swap_horiz, size: 32),
-                    color: Theme.of(context).colorScheme.primary,
-                    onPressed: () {
-                      setState(() {
-                        final temp = _fromCurrency;
-                        _fromCurrency = _toCurrency;
-                        _toCurrency = temp;
-                      });
-                      if (_amountController.text.isNotEmpty) {
-                        _convert();
-                      }
-                    },
-                  ),
-                ),
-                Expanded(
-                  child: _buildCurrencyDropdown('Sang', _toCurrency, (val) {
-                    setState(() => _toCurrency = val!);
-                  }),
-                ),
-              ],
+            // Currency Selectors (Simplified)
+            const Text('Từ loại tiền:', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            _buildSimpleDropdown(_fromCurrency, (val) {
+              setState(() => _fromCurrency = val!);
+            }),
+            
+            const SizedBox(height: 16),
+            
+            Center(
+              child: IconButton(
+                icon: const Icon(Icons.swap_vert, size: 32),
+                color: Theme.of(context).colorScheme.primary,
+                onPressed: () {
+                  setState(() {
+                    final temp = _fromCurrency;
+                    _fromCurrency = _toCurrency;
+                    _toCurrency = temp;
+                  });
+                  if (_amountController.text.isNotEmpty) {
+                    _convert();
+                  }
+                },
+              ),
             ),
+            
+            const SizedBox(height: 16),
+            
+            const Text('Sang loại tiền:', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            _buildSimpleDropdown(_toCurrency, (val) {
+              setState(() => _toCurrency = val!);
+            }),
             
             const SizedBox(height: 32),
             
             // Convert Button
-            ElevatedButton(
-              onPressed: currencyState.isLoading ? null : _convert,
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: currencyState.isLoading ? null : _convert,
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                 ),
+                child: currencyState.isLoading
+                    ? const SizedBox(
+                        height: 24,
+                        width: 24,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text(
+                        'QUY ĐỔI',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
               ),
-              child: currencyState.isLoading
-                  ? const SizedBox(
-                      height: 24,
-                      width: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text(
-                      'QUY ĐỔI',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                    ),
             ),
             
             const SizedBox(height: 32),
@@ -155,6 +160,7 @@ class _CurrencyConverterScreenState extends ConsumerState<CurrencyConverterScree
               )
             else if (currencyState.result != null)
               Container(
+                width: double.infinity,
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
                   color: isDark ? Colors.grey[800] : Colors.grey[100],
@@ -198,11 +204,15 @@ class _CurrencyConverterScreenState extends ConsumerState<CurrencyConverterScree
             const SizedBox(height: 8),
             const Text('Chọn loại tiền tệ sẽ được tự động chọn sẵn mỗi khi bạn thêm một giao dịch mới.', style: TextStyle(color: Colors.grey, fontSize: 12)),
             const SizedBox(height: 16),
-            _buildCurrencyDropdown('Tiền tệ mặc định cho chi tiêu', _defaultCurrency, (val) async {
+            _buildSimpleDropdown(_defaultCurrency, (val) async {
               if (val == null) return;
               setState(() => _defaultCurrency = val);
               final prefs = await SharedPreferences.getInstance();
               await prefs.setString('defaultCurrency', val);
+              
+              // Cập nhật tỷ giá và đơn vị toàn cục
+              ref.read(appCurrencyProvider.notifier).setCurrency(val);
+
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(content: Text('Đã cập nhật tiền tệ mặc định thành $val')),
@@ -215,23 +225,26 @@ class _CurrencyConverterScreenState extends ConsumerState<CurrencyConverterScree
     );
   }
 
-  Widget _buildCurrencyDropdown(String label, String value, ValueChanged<String?> onChanged) {
-    return DropdownButtonFormField<String>(
-      decoration: InputDecoration(
-        labelText: label,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+  Widget _buildSimpleDropdown(String value, ValueChanged<String?> onChanged) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.grey),
+        borderRadius: BorderRadius.circular(16),
       ),
-      initialValue: value,
-      items: _currencies.map((c) {
-        return DropdownMenuItem(
-          value: c,
-          child: Text(c, style: const TextStyle(fontWeight: FontWeight.bold)),
-        );
-      }).toList(),
-      onChanged: onChanged,
+      child: DropdownButton<String>(
+        value: value,
+        isExpanded: true,
+        underline: const SizedBox(),
+        items: _currencies.map((c) {
+          return DropdownMenuItem(
+            value: c,
+            child: Text(c, style: const TextStyle(fontWeight: FontWeight.bold)),
+          );
+        }).toList(),
+        onChanged: onChanged,
+      ),
     );
   }
 }

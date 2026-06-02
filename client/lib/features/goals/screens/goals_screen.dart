@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../controllers/goal_controller.dart';
+import '../../../core/providers/app_currency_provider.dart';
+import '../../../core/utils/currency_formatter.dart';
 
 class GoalsScreen extends ConsumerWidget {
   const GoalsScreen({Key? key}) : super(key: key);
@@ -9,7 +11,7 @@ class GoalsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final goalsAsync = ref.watch(goalProvider);
-    final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
+    final appCurrency = ref.watch(appCurrencyProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -95,8 +97,8 @@ class GoalsScreen extends ConsumerWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(formatCurrency.format(currentAmount), style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
-                          Text(formatCurrency.format(targetAmount), style: const TextStyle(color: Colors.grey)),
+                          Text(CurrencyFormatter.format(currentAmount, appCurrency), style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+                          Text(CurrencyFormatter.format(targetAmount, appCurrency), style: const TextStyle(color: Colors.grey)),
                         ],
                       ),
                       const SizedBox(height: 16),
