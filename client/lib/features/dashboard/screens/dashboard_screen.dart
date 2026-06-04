@@ -45,7 +45,7 @@ class DashboardScreen extends ConsumerWidget {
 
     return SafeArea(
       child: RefreshIndicator(
-        onRefresh: () => ref.read(dashboardProvider.notifier).fetchStatistics(),
+        onRefresh: () async { ref.read(dashboardProvider.notifier).fetchStatistics(); },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16.0),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -6,47 +7,74 @@ class BudgetListController extends StateNotifier<AsyncValue<List<dynamic>>> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
+  StreamSubscription? _budgetsSub;
+  StreamSubscription? _catsSub;
+  StreamSubscription? _transSub;
+
+  List<DocumentSnapshot> _budgetsDocs = [];
+  Map<String, dynamic> _catMap = {};
+  List<DocumentSnapshot> _currentMonthExpenses = [];
+
   BudgetListController() : super(const AsyncLoading()) {
     fetchBudgets();
   }
 
-  Future<void> fetchBudgets() async {
+  @override
+  void dispose() {
+    _budgetsSub?.cancel();
+    _catsSub?.cancel();
+    _transSub?.cancel();
+    super.dispose();
+  }
+
+  void fetchBudgets() {
     state = const AsyncLoading();
-    try {
-      final uid = _auth.currentUser?.uid;
-      if (uid == null) {
-        state = const AsyncData([]);
-        return;
-      }
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) {
+      state = const AsyncData([]);
+      return;
+    }
 
-      // Fetch budgets
-      final snapshot = await _firestore.collection('budgets').where('userId', isEqualTo: uid).get();
-      
-      // Fetch categories map
-      final catSnapshot = await _firestore.collection('categories').where('userId', isEqualTo: uid).get();
-      final catMap = { for (var doc in catSnapshot.docs) doc.id : {'_id': doc.id, ...doc.data()} };
+    _budgetsSub?.cancel();
+    _catsSub?.cancel();
+    _transSub?.cancel();
 
-      // Fetch transactions for current month to calculate spentAmount
-      final now = DateTime.now();
-      final currentMonthTransactions = await _firestore.collection('transactions')
-          .where('userId', isEqualTo: uid)
-          .where('type', isEqualTo: 'expense')
-          .get();
-      
-      final currentMonthExpenses = currentMonthTransactions.docs.where((doc) {
-        final date = DateTime.parse(doc['date']);
+    _catsSub = _firestore.collection('categories').where('userId', isEqualTo: uid).snapshots().listen((snap) {
+      _catMap = { for (var doc in snap.docs) doc.id : {'_id': doc.id, ...doc.data()} };
+      _recalculate();
+    });
+
+    _budgetsSub = _firestore.collection('budgets').where('userId', isEqualTo: uid).snapshots().listen((snap) {
+      _budgetsDocs = snap.docs;
+      _recalculate();
+    });
+
+    final now = DateTime.now();
+    _transSub = _firestore.collection('transactions')
+        .where('userId', isEqualTo: uid)
+        .where('type', isEqualTo: 'expense')
+        .snapshots().listen((snap) {
+      _currentMonthExpenses = snap.docs.where((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        if (!data.containsKey('date')) return false;
+        final date = DateTime.parse(data['date']);
         return date.month == now.month && date.year == now.year;
       }).toList();
+      _recalculate();
+    });
+  }
 
-      List<dynamic> budgets = snapshot.docs.map((doc) {
+  void _recalculate() {
+    try {
+      List<dynamic> budgets = _budgetsDocs.map((doc) {
         final data = doc.data() as Map<String, dynamic>;
         final categoryId = data['categoryId'];
         
-        // Calculate spent amount
         double spent = 0;
-        for (var t in currentMonthExpenses) {
-          if (t['categoryId'] == categoryId) {
-            spent += (t['amount'] as num).toDouble();
+        for (var t in _currentMonthExpenses) {
+          final tData = t.data() as Map<String, dynamic>;
+          if (tData['categoryId'] == categoryId) {
+            spent += (tData['amount'] as num).toDouble();
           }
         }
 
@@ -54,7 +82,7 @@ class BudgetListController extends StateNotifier<AsyncValue<List<dynamic>>> {
           '_id': doc.id,
           ...data,
           'spentAmount': spent,
-          'category': catMap[categoryId] ?? {'name': 'Không rõ', 'icon': 'error', 'color': '#9e9e9e'}
+          'category': _catMap[categoryId] ?? {'name': 'Không rõ', 'icon': 'error', 'color': '#9e9e9e'}
         };
       }).toList();
       
@@ -89,7 +117,6 @@ class BudgetListController extends StateNotifier<AsyncValue<List<dynamic>>> {
         });
       }
 
-      fetchBudgets();
       return true;
     } catch (e) {
       return false;
@@ -99,7 +126,6 @@ class BudgetListController extends StateNotifier<AsyncValue<List<dynamic>>> {
   Future<bool> deleteBudget(String id) async {
     try {
       await _firestore.collection('budgets').doc(id).delete();
-      fetchBudgets();
       return true;
     } catch (e) {
       return false;

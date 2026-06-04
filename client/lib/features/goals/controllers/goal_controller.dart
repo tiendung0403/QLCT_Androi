@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -5,12 +6,19 @@ import 'package:firebase_auth/firebase_auth.dart';
 class GoalController extends StateNotifier<AsyncValue<List<dynamic>>> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  StreamSubscription<QuerySnapshot>? _goalsSubscription;
 
   GoalController() : super(const AsyncLoading()) {
     fetchGoals();
   }
 
-  Future<void> fetchGoals() async {
+  @override
+  void dispose() {
+    _goalsSubscription?.cancel();
+    super.dispose();
+  }
+
+  void fetchGoals() {
     state = const AsyncLoading();
     try {
       final uid = _auth.currentUser?.uid;
@@ -19,17 +27,21 @@ class GoalController extends StateNotifier<AsyncValue<List<dynamic>>> {
         return;
       }
 
-      final snapshot = await _firestore.collection('goals').where('userId', isEqualTo: uid).get();
-      final goals = snapshot.docs.map((doc) => {'_id': doc.id, ...doc.data()}).toList();
-      
-      // Sort by createdAt descending
-      goals.sort((a, b) {
-        if (a['createdAt'] == null) return 1;
-        if (b['createdAt'] == null) return -1;
-        return (b['createdAt'] as Timestamp).compareTo(a['createdAt'] as Timestamp);
-      });
+      _goalsSubscription?.cancel();
+      _goalsSubscription = _firestore.collection('goals').where('userId', isEqualTo: uid).snapshots().listen((snapshot) {
+        final goals = snapshot.docs.map((doc) => {'_id': doc.id, ...doc.data()}).toList();
+        
+        // Sort by createdAt descending
+        goals.sort((a, b) {
+          if (a['createdAt'] == null) return 1;
+          if (b['createdAt'] == null) return -1;
+          return (b['createdAt'] as Timestamp).compareTo(a['createdAt'] as Timestamp);
+        });
 
-      state = AsyncData(goals);
+        state = AsyncData(goals);
+      }, onError: (e, st) {
+        state = AsyncError(e, st);
+      });
     } catch (e, st) {
       state = AsyncError(e, st);
     }
@@ -51,7 +63,6 @@ class GoalController extends StateNotifier<AsyncValue<List<dynamic>>> {
         'createdAt': FieldValue.serverTimestamp(),
       });
       
-      fetchGoals();
       return true;
     } catch (e) {
       return false;
@@ -78,7 +89,6 @@ class GoalController extends StateNotifier<AsyncValue<List<dynamic>>> {
         });
       });
       
-      fetchGoals();
       return true;
     } catch (e) {
       return false;
@@ -88,7 +98,6 @@ class GoalController extends StateNotifier<AsyncValue<List<dynamic>>> {
   Future<bool> deleteGoal(String id) async {
     try {
       await _firestore.collection('goals').doc(id).delete();
-      fetchGoals();
       return true;
     } catch (e) {
       return false;

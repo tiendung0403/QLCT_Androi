@@ -25,9 +25,11 @@ class GoalsScreen extends ConsumerWidget {
             return const Center(child: Text('Bạn chưa có mục tiêu nào.', style: TextStyle(color: Colors.grey)));
           }
 
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: goals.length,
+          return RefreshIndicator(
+            onRefresh: () async => ref.read(goalProvider.notifier).fetchGoals(),
+            child: ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: goals.length,
             itemBuilder: (context, index) {
               final goal = goals[index];
               final currentAmount = (goal['currentAmount'] as num).toDouble();
@@ -132,6 +134,7 @@ class GoalsScreen extends ConsumerWidget {
                 ),
               );
             },
+          ),
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),

@@ -26,9 +26,11 @@ class BudgetsScreen extends ConsumerWidget {
             return const Center(child: Text('Chưa có ngân sách nào được thiết lập.'));
           }
 
-          return ListView.builder(
-            padding: const EdgeInsets.all(16.0),
-            itemCount: budgets.length,
+          return RefreshIndicator(
+            onRefresh: () async => ref.read(budgetListProvider.notifier).fetchBudgets(),
+            child: ListView.builder(
+              padding: const EdgeInsets.all(16.0),
+              itemCount: budgets.length,
             itemBuilder: (context, index) {
               final budget = budgets[index];
               final cat = budget['category'];
@@ -123,6 +125,7 @@ class BudgetsScreen extends ConsumerWidget {
                 ),
               );
             },
+          ),
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -24,9 +25,6 @@ class TransactionController extends StateNotifier<bool> {
       final uid = _auth.currentUser?.uid;
       if (uid == null) return false;
 
-      // Note: In real app, convert amount if currency != VND
-      // We will keep it simple here.
-      
       await _firestore.collection('transactions').add({
         'userId': uid,
         'categoryId': categoryId,
@@ -39,9 +37,6 @@ class TransactionController extends StateNotifier<bool> {
       });
       
       state = false;
-      ref.read(dashboardProvider.notifier).fetchStatistics();
-      ref.read(transactionListProvider.notifier).fetchTransactions();
-      ref.read(budgetListProvider.notifier).fetchBudgets();
       return true;
     } catch (e) {
       state = false;
@@ -70,9 +65,6 @@ class TransactionController extends StateNotifier<bool> {
       });
       
       state = false;
-      ref.read(dashboardProvider.notifier).fetchStatistics();
-      ref.read(transactionListProvider.notifier).fetchTransactions();
-      ref.read(budgetListProvider.notifier).fetchBudgets();
       return true;
     } catch (e) {
       state = false;
@@ -85,7 +77,6 @@ final transactionProvider = StateNotifierProvider<TransactionController, bool>((
   return TransactionController(ref);
 });
 
-// Category fetcher
 final categoriesProvider = FutureProvider<List<dynamic>>((ref) async {
   final uid = FirebaseAuth.instance.currentUser?.uid;
   if (uid == null) return [];
@@ -103,58 +94,85 @@ class TransactionListController extends StateNotifier<AsyncValue<List<dynamic>>>
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
+  StreamSubscription? _transactionsSub;
+  StreamSubscription? _catsSub;
+  
+  List<DocumentSnapshot> _transactionDocs = [];
+  Map<String, dynamic> _catMap = {};
+
+  int? _month;
+  int? _year;
+  String? _search;
+  String? _type;
+
   TransactionListController(this.ref) : super(const AsyncLoading()) {
-    fetchTransactions();
+    _initStreams();
   }
 
-  Future<void> fetchTransactions({int? month, int? year, String? search, String? type}) async {
-    state = const AsyncLoading();
+  @override
+  void dispose() {
+    _transactionsSub?.cancel();
+    _catsSub?.cancel();
+    super.dispose();
+  }
+
+  void _initStreams() {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) {
+      state = const AsyncData([]);
+      return;
+    }
+
+    _catsSub = _firestore.collection('categories').where('userId', isEqualTo: uid).snapshots().listen((snap) {
+      _catMap = { for (var doc in snap.docs) doc.id : {'_id': doc.id, ...doc.data()} };
+      _recalculate();
+    });
+
+    _transactionsSub = _firestore.collection('transactions').where('userId', isEqualTo: uid).snapshots().listen((snap) {
+      _transactionDocs = snap.docs;
+      _recalculate();
+    });
+  }
+
+  void fetchTransactions({int? month, int? year, String? search, String? type}) {
+    _month = month;
+    _year = year;
+    _search = search;
+    _type = type;
+    _recalculate();
+  }
+
+  void _recalculate() {
     try {
-      final uid = _auth.currentUser?.uid;
-      if (uid == null) {
-        state = const AsyncData([]);
-        return;
-      }
-
-      Query query = _firestore.collection('transactions').where('userId', isEqualTo: uid);
-
-      if (type != null && type.isNotEmpty) {
-        query = query.where('type', isEqualTo: type);
-      }
-
-      // We can't do complex search and date filtering easily in Firestore in one query without composite indexes.
-      // So we fetch all for the user and filter in memory for simplicity.
-      final snapshot = await query.get();
-      
-      // Fetch categories to populate category field
-      final catSnapshot = await _firestore.collection('categories').where('userId', isEqualTo: uid).get();
-      final catMap = { for (var doc in catSnapshot.docs) doc.id : {'_id': doc.id, ...doc.data()} };
-
-      List<dynamic> transactions = snapshot.docs.map((doc) {
+      List<dynamic> transactions = _transactionDocs.map((doc) {
         final data = doc.data() as Map<String, dynamic>;
         return {
           '_id': doc.id,
           ...data,
-          'category': catMap[data['categoryId']] ?? {'name': 'Không rõ', 'icon': 'error', 'color': '#9e9e9e'}
+          'category': _catMap[data['categoryId']] ?? {'name': 'Không rõ', 'icon': 'error', 'color': '#9e9e9e'}
         };
       }).toList();
 
-      // In-memory filtering
-      if (month != null && year != null) {
+      if (_type != null && _type!.isNotEmpty) {
+        transactions = transactions.where((t) => t['type'] == _type).toList();
+      }
+
+      if (_month != null && _year != null) {
         transactions = transactions.where((t) {
           final date = DateTime.parse(t['date']);
-          return date.month == month && date.year == year;
+          return date.month == _month && date.year == _year;
         }).toList();
       }
       
-      if (search != null && search.isNotEmpty) {
-        final s = search.toLowerCase();
-        transactions = transactions.where((t) => (t['note'] as String).toLowerCase().contains(s)).toList();
+      if (_search != null && _search!.isNotEmpty) {
+        final s = _search!.toLowerCase();
+        transactions = transactions.where((t) {
+          final note = t['note'] as String?;
+          return note != null && note.toLowerCase().contains(s);
+        }).toList();
       }
 
-      // Sort by date descending
       transactions.sort((a, b) => DateTime.parse(b['date']).compareTo(DateTime.parse(a['date'])));
-
       state = AsyncData(transactions);
     } catch (e, st) {
       state = AsyncError(e, st);
@@ -164,9 +182,6 @@ class TransactionListController extends StateNotifier<AsyncValue<List<dynamic>>>
   Future<bool> deleteTransaction(String id) async {
     try {
       await _firestore.collection('transactions').doc(id).delete();
-      fetchTransactions();
-      ref.read(dashboardProvider.notifier).fetchStatistics();
-      ref.read(budgetListProvider.notifier).fetchBudgets();
       return true;
     } catch (e) {
       return false;

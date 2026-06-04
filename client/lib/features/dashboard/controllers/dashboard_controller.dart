@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -22,70 +23,94 @@ class DashboardController extends StateNotifier<DashboardState> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
+  StreamSubscription? _transactionsSub;
+  StreamSubscription? _catsSub;
+
+  List<DocumentSnapshot> _transactionDocs = [];
+  Map<String, dynamic> _catMap = {};
+
   DashboardController() : super(DashboardState()) {
-    fetchStatistics();
+    _initStreams();
   }
 
-  Future<void> fetchStatistics() async {
+  @override
+  void dispose() {
+    _transactionsSub?.cancel();
+    _catsSub?.cancel();
+    super.dispose();
+  }
+
+  void _initStreams() {
     state = state.copyWith(isLoading: true, error: null);
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) {
+      state = state.copyWith(isLoading: false, statistics: null);
+      return;
+    }
+
+    _catsSub?.cancel();
+    _transactionsSub?.cancel();
+
+    _catsSub = _firestore.collection('categories').where('userId', isEqualTo: uid).snapshots().listen((snap) {
+      _catMap = { for (var doc in snap.docs) doc.id : {'name': doc['name'], 'color': doc['color']} };
+      _recalculate();
+    });
+
+    _transactionsSub = _firestore.collection('transactions').where('userId', isEqualTo: uid).snapshots().listen((snap) {
+      _transactionDocs = snap.docs;
+      _recalculate();
+    }, onError: (e) {
+      state = state.copyWith(isLoading: false, error: 'Lỗi lấy thống kê: $e');
+    });
+  }
+  
+  // Vẫn giữ tên hàm này để phòng trường hợp các chỗ khác như RefreshIndicator gọi tới
+  void fetchStatistics() {
+    _initStreams();
+  }
+
+  void _recalculate() {
     try {
-      final uid = _auth.currentUser?.uid;
-      if (uid == null) {
-        state = state.copyWith(isLoading: false, statistics: null);
-        return;
-      }
-
-      // Fetch all transactions to calculate all-time balance
-      final allSnapshot = await _firestore.collection('transactions').where('userId', isEqualTo: uid).get();
-      
       double totalBalance = 0;
-      for (var doc in allSnapshot.docs) {
-        final amt = (doc['amount'] as num).toDouble();
-        if (doc['type'] == 'income') {
-          totalBalance += amt;
-        } else {
-          totalBalance -= amt;
-        }
-      }
-
-      // Current month calculations
-      final now = DateTime.now();
       double currentIncome = 0;
       double currentExpense = 0;
       Map<String, double> expensesByCat = {};
       
-      // Calculate days in current month
+      final now = DateTime.now();
       int daysInMonth = DateTime(now.year, now.month + 1, 0).day;
       List<Map<String, dynamic>> dailyExpenses = List.generate(daysInMonth, (index) => {'day': index + 1, 'amount': 0.0});
 
-      for (var doc in allSnapshot.docs) {
-        final date = DateTime.parse(doc['date']);
-        if (date.month == now.month && date.year == now.year) {
-          final amt = (doc['amount'] as num).toDouble();
-          if (doc['type'] == 'income') {
-            currentIncome += amt;
-          } else {
-            currentExpense += amt;
-            // Aggregate by category
-            final catId = doc['categoryId'] as String;
-            expensesByCat[catId] = (expensesByCat[catId] ?? 0) + amt;
-            
-            // Aggregate by day
-            dailyExpenses[date.day - 1]['amount'] = (dailyExpenses[date.day - 1]['amount'] as double) + amt;
+      for (var doc in _transactionDocs) {
+        final data = doc.data() as Map<String, dynamic>;
+        final amt = (data['amount'] as num).toDouble();
+        
+        if (data['type'] == 'income') {
+          totalBalance += amt;
+        } else {
+          totalBalance -= amt;
+        }
+
+        if (data.containsKey('date')) {
+          final date = DateTime.parse(data['date']);
+          if (date.month == now.month && date.year == now.year) {
+            if (data['type'] == 'income') {
+              currentIncome += amt;
+            } else {
+              currentExpense += amt;
+              final catId = data['categoryId'] as String;
+              expensesByCat[catId] = (expensesByCat[catId] ?? 0) + amt;
+              dailyExpenses[date.day - 1]['amount'] = (dailyExpenses[date.day - 1]['amount'] as double) + amt;
+            }
           }
         }
       }
-
-      // Fetch categories to populate expensesByCategory
-      final catSnapshot = await _firestore.collection('categories').where('userId', isEqualTo: uid).get();
-      final catMap = { for (var doc in catSnapshot.docs) doc.id : {'name': doc['name'], 'color': doc['color']} };
 
       List<Map<String, dynamic>> categoryStats = [];
       expensesByCat.forEach((key, value) {
         categoryStats.add({
           '_id': key,
           'total': value,
-          'category': catMap[key] ?? {'name': 'Không rõ', 'color': '#9e9e9e'}
+          'category': _catMap[key] ?? {'name': 'Không rõ', 'color': '#9e9e9e'}
         });
       });
 
